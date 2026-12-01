@@ -20,15 +20,20 @@ export async function POST(request: Request) {
     if (carnetPayment && carnetPayment.status !== "approved") {
       await db.from("carnet_payments").update({ status: "approved", mercadopago_payment_id: payment.id ?? paymentId, approved_at: now, updated_at: now }).eq("id", carnetPayment.id).eq("status", "pending");
       const { data: approved } = await db.from("carnet_payments").select("amount_cents").eq("carnet_id", carnetPayment.carnet_id).eq("status", "approved");
-      const { data: plan } = await db.from("carnet_plans").select("total_amount_cents").eq("id", carnetPayment.carnet_id).maybeSingle();
+      const { data: plan } = await db.from("carnet_plans").select("total_amount_cents, registration_protocol").eq("id", carnetPayment.carnet_id).maybeSingle();
       const paidAmountCents = Math.min(plan?.total_amount_cents ?? 0, (approved ?? []).reduce((sum, row) => sum + row.amount_cents, 0));
-      await db.from("carnet_plans").update({ paid_amount_cents: paidAmountCents, status: paidAmountCents >= (plan?.total_amount_cents ?? 0) ? "paid" : "pending", updated_at: now }).eq("id", carnetPayment.carnet_id);
+      await Promise.all([
+        db.from("carnet_plans").update({ paid_amount_cents: paidAmountCents, status: paidAmountCents >= (plan?.total_amount_cents ?? 0) ? "paid" : "pending", updated_at: now }).eq("id", carnetPayment.carnet_id),
+        plan?.registration_protocol
+          ? db.from("camp_registrations").update({ registration_status: "confirmed", payment_status: paidAmountCents >= (plan.total_amount_cents ?? 0) ? "paid" : "partial", updated_at: now }).eq("protocol", plan.registration_protocol)
+          : Promise.resolve(),
+      ]);
     }
   } else if (payment.status === "approved" && payment.external_reference && isSupabaseAdminConfigured()) {
     const db = createSupabaseAdminClient();
     const now = Math.floor(Date.now() / 1000);
     await Promise.all([
-      db.from("camp_registrations").update({ payment_status: "paid", updated_at: now }).eq("protocol", payment.external_reference),
+      db.from("camp_registrations").update({ registration_status: "confirmed", payment_status: "paid", updated_at: now }).eq("protocol", payment.external_reference),
       db.from("shirt_orders").update({ payment_status: "paid", updated_at: now }).eq("protocol", payment.external_reference),
     ]);
   }

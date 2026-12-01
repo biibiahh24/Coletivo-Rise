@@ -23,7 +23,8 @@ test("checkout de inscrição mantém os quatro preços informados", async () =>
   const checkout = await read("app/api/mercadopago/checkout/route.ts");
   const pricing = await read("lib/registration-price.ts");
   assert.match(checkout, /await getRegistrationPrice\(data\.protocol\)/);
-  assert.match(pricing, /return count <= 10 \? 400 : 450/);
+  assert.match(pricing, /PROMOTIONAL_PAYMENT_MIN_CENTS = 10_000/);
+  assert.match(pricing, /guarantees\.size < PROMOTIONAL_SLOTS \? 400 : 450/);
   assert.match(pricing, /startsWith\("Inscrição com camiseta"\).*return 500/);
   assert.match(pricing, /includes\("Presskit: Sim"\).*return 550/);
 });

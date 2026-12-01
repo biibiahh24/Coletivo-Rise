@@ -46,7 +46,7 @@ export async function POST(request: Request) {
     details: { registrationId: parsed.data.registrationId, protocol: registration.data.protocol, amountCents: parsed.data.amountCents, paymentMethod: parsed.data.paymentMethod, notes: parsed.data.notes }, created_at: now,
   });
   if (audit.error) return reply({ error: "Não foi possível registrar o pagamento." }, 500);
-  const updated = await db.from("camp_registrations").update({ payment_status: paymentStatus, updated_at: now }).eq("id", parsed.data.registrationId).select("id").maybeSingle();
+  const updated = await db.from("camp_registrations").update({ registration_status: "confirmed", payment_status: paymentStatus, updated_at: now }).eq("id", parsed.data.registrationId).select("id").maybeSingle();
   if (updated.error || !updated.data) return reply({ error: "Pagamento registrado, mas não foi possível atualizar o status." }, 500);
   return reply({ ok: true, paidAmountCents: paidAfter, totalCents, paymentStatus });
 }

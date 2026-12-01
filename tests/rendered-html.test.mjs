@@ -59,7 +59,9 @@ test("provides a phone-based registration status lookup", async () => {
   assert.match(lookupRoute, /consumeRequestRateLimit/);
   assert.match(statusRoute, /getRegistrationByToken/);
   assert.match(portal, /Status da inscrição/);
-  assert.match(portal, /Abrir meu carnê/);
+  assert.match(portal, /Pagar pelo carnê/);
+  assert.match(portal, /registration-progress-fill/);
+  assert.match(portal, /Falta pagar/);
   assert.match(await readFile(new URL("lib/carnet.ts", root), "utf8"), /registration_protocol/);
 });
 

@@ -970,6 +970,40 @@ body:has(.edition-lightbox) { overflow: hidden; }
   .collection-detail { margin-bottom: 80px; padding: 30px 22px; border-radius: 28px; }
 }
 
+.registration-payment-card {
+  margin-top: 24px;
+  padding: 24px;
+  border: 1px solid rgba(62, 30, 83, .12);
+  border-radius: 24px;
+  background: linear-gradient(135deg, #fff 0%, #f5eaff 100%);
+  box-shadow: 0 18px 40px rgba(62, 30, 83, .10);
+}
+.registration-payment-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.registration-payment-heading h2 { margin: 4px 0 0; font-size: clamp(1.35rem, 3vw, 2rem); }
+.registration-payment-heading > svg { color: #ff531f; width: 30px; height: 30px; }
+.registration-payment-values { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 22px 0; }
+.registration-payment-values div { display: grid; gap: 5px; padding: 12px; border-radius: 14px; background: rgba(255,255,255,.72); }
+.registration-payment-values span, .registration-payment-values strong { font-size: .84rem; }
+.registration-payment-values strong { color: #321642; font-size: 1.12rem; }
+.registration-payment-values .registration-payment-due { color: #ef4e1b; }
+.registration-progress-track { height: 13px; overflow: hidden; border-radius: 99px; background: #e6d7f3; }
+.registration-progress-fill { height: 100%; min-width: 0; border-radius: inherit; background: linear-gradient(90deg, #ff531f, #ff9b68); transition: width .6s ease; }
+.registration-progress-caption { display: flex; justify-content: space-between; gap: 8px; margin-top: 8px; color: #745b81; font-size: .78rem; }
+.registration-progress-caption strong { color: #321642; }
+.registration-pay-button { width: 100%; margin-top: 20px; }
+.registration-payment-actions { display: grid; gap: 8px; margin-top: 20px; padding-top: 18px; border-top: 1px solid rgba(62, 30, 83, .12); color: #725b4c; font-size: .9rem; }
+.registration-payment-actions .registration-pay-button { margin-top: 0; }
+.registration-carnet-actions { display: grid; gap: 14px; margin-top: 20px; padding-top: 18px; border-top: 1px solid rgba(62, 30, 83, .12); color: #725b4c; font-size: .9rem; }
+.registration-carnet-actions .button { justify-self: start; }
+@media (max-width: 600px) {
+  .registration-payment-card { padding: 18px; }
+  .registration-payment-values { grid-template-columns: 1fr; gap: 8px; }
+  .registration-payment-values div { grid-template-columns: 1fr auto; align-items: center; }
+  .registration-payment-values span { grid-row: 1; }
+  .registration-payment-values strong { grid-column: 2; grid-row: 1; }
+  .registration-carnet-actions .button { width: 100%; }
+}
+
 @media (max-width: 440px) {
   .collection-product-art { min-height: 250px; }
   .collection-presskit-art { height: 250px; min-height: 250px; }
@@ -1742,10 +1776,11 @@ body:has(.carnet-lookup-backdrop) { overflow: hidden; }
   .admin-heading { align-items: flex-start; flex-direction: column; padding: 27px; }
   .admin-stats { grid-template-columns: 1fr 1fr; }
   .admin-stats article { min-height: 120px; padding: 18px; }
-  .admin-toolbar { align-items: stretch; flex-direction: column; }
-  .admin-toolbar nav { justify-content: center; }
-  .admin-toolbar nav a { flex: 1; text-align: center; }
-  .admin-export { justify-content: center; }
+  .admin-toolbar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; }
+  .admin-toolbar nav { justify-content: flex-start; overflow-x: auto; scrollbar-width: none; }
+  .admin-toolbar nav::-webkit-scrollbar { display: none; }
+  .admin-toolbar nav a { flex: 0 0 auto; white-space: nowrap; text-align: center; padding-inline: 13px; }
+  .admin-export { justify-content: center; white-space: nowrap; padding-inline: 13px; }
   .admin-filters { grid-template-columns: 1fr; }
   .admin-record { padding: 20px; }
   .admin-actions { grid-template-columns: 1fr 1fr 44px; }
@@ -1793,7 +1828,11 @@ body:has(.carnet-lookup-backdrop) { overflow: hidden; }
   .drop-teaser, .cell-directory { padding-inline: 24px; }
   .moments-grid { grid-template-columns: 1fr; grid-template-rows: repeat(4,320px); }
   .moment-1, .moment-2, .moment-3, .moment-4 { grid-column: auto; }
-  .admin-stats { grid-template-columns: 1fr; }
+  .admin-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .admin-stats article { min-height: 108px; padding: 15px; border-radius: 18px; gap: 5px 8px; }
+  .admin-stats svg { width: 22px; }
+  .admin-stats span { font-size: .65rem; letter-spacing: .04em; }
+  .admin-stats strong { font-size: 1.8rem; }
   .admin-actions { grid-template-columns: 1fr; }
   .admin-actions button { width: 100%; }
 }

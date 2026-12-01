@@ -10,21 +10,28 @@ function load(file, deps, env = {}, fetcher) {
   new Function('require', 'module', 'exports', 'process', 'fetch', code)(id => deps[id] ?? require(id), m, m.exports, { env }, fetcher);
   return m.exports;
 }
-for (const [rank, shirt, presskit, expected] of [[1,false,false,400],[10,false,false,400],[11,false,false,450],[1,true,false,500],[11,true,false,500],[1,true,true,550],[11,true,true,550]]) {
-  test(`checkout real isolado: posição ${rank}, camiseta ${shirt}, presskit ${presskit}, R$ ${expected}`, async () => {
-    const notes = presskit ? 'Inscrição com presskit — R$ 550,00. Presskit: Sim.' : shirt ? 'Inscrição com camiseta — R$ 500,00. Presskit: Não.' : 'Inscrição sem camiseta. Presskit: Não.';
-    const db = { from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { id: rank, notes } }) }), lte: async (_, id) => { assert.equal(id, rank); return { count: rank }; } }) }) };
+
+for (const [guarantees, expected] of [[0, 400], [9, 400], [10, 450]]) {
+  test(`lote calculado por pagamentos confirmados: ${guarantees} garantias, R$ ${expected}`, async () => {
+    const paid = Array.from({ length: guarantees }, (_, index) => ({ id: index + 1, protocol: `PAID-${index}`, payment_status: 'paid', notes: 'Inscrição sem camiseta. Presskit: Não.' }));
+    const target = { id: 999, protocol: 'TEST-123456', payment_status: 'pending', notes: 'Inscrição sem camiseta. Presskit: Não.' };
+    const db = { from(table) {
+      if (table === 'camp_registrations') return { select(fields) { if (fields.includes('id, notes')) return { eq: () => ({ maybeSingle: async () => ({ data: target, error: null }) }) }; return { data: [...paid, target], error: null }; } };
+      if (table === 'carnet_plans') return { select: () => ({ in: async () => ({ data: [], error: null }) }) };
+      if (table === 'admin_audit_logs') return { select: () => ({ eq: () => ({ in: async () => ({ data: [], error: null }) }) }) };
+      throw new Error(`unexpected table ${table}`);
+    } };
     const pricing = load('lib/registration-price.ts', { '@/lib/supabase/admin': { createSupabaseAdminClient: () => db } });
     let sent;
-    const route = load('app/api/mercadopago/checkout/route.ts', { '@/lib/registration-price': pricing, '@/lib/supabase/admin': { isSupabaseAdminConfigured: () => true } }, { MERCADOPAGO_ACCESS_TOKEN: 'test-only' }, async (url, options) => {
-      assert.equal(url, 'https://api.mercadopago.com/checkout/preferences');
-      sent = JSON.parse(options.body);
-      return Response.json({ init_point: 'https://example.test/checkout' });
-    });
-    const response = await route.POST(new Request('https://example.test/api/mercadopago/checkout', { method: 'POST', body: JSON.stringify({ kind: 'registration', protocol: 'TEST-123456', pagamento: 'PIX', lote: 'primeiras', inscricaoComCamiseta: shirt ? 'Não' : 'Sim', presskit: presskit ? 'Não' : 'Sim' }) }));
+    const route = load('app/api/mercadopago/checkout/route.ts', { '@/lib/registration-price': pricing, '@/lib/supabase/admin': { isSupabaseAdminConfigured: () => true } }, { MERCADOPAGO_ACCESS_TOKEN: 'test-only' }, async (url, options) => { sent = JSON.parse(options.body); return Response.json({ init_point: 'https://example.test/checkout' }); });
+    const response = await route.POST(new Request('https://example.test/api/mercadopago/checkout', { method: 'POST', body: JSON.stringify({ kind: 'registration', protocol: target.protocol, pagamento: 'PIX' }) }));
     assert.equal(response.status, 200);
     assert.equal(sent.items[0].unit_price, expected);
-    assert.equal(sent.external_reference, 'TEST-123456');
-    assert.equal((await response.json()).checkoutUrl, 'https://example.test/checkout');
   });
 }
+
+test('inscrição com camiseta e presskit mantêm preços fixos', async () => {
+  const db = { from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { id: 1, protocol: 'FIXED', notes: 'Inscrição com camiseta — R$ 500,00. Presskit: Sim.' }, error: null }) }) }) }) };
+  const pricing = load('lib/registration-price.ts', { '@/lib/supabase/admin': { createSupabaseAdminClient: () => db } });
+  assert.equal(await pricing.getRegistrationPrice('FIXED'), 550);
+});

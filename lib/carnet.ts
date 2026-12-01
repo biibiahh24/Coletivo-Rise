@@ -1,5 +1,5 @@
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { getRegistrationPrice } from "@/lib/registration-price";
+import { getRegistrationPrice, PROMOTIONAL_PAYMENT_MIN_CENTS } from "@/lib/registration-price";
 
 const DUE_DATE = "2027-01-25";
 
@@ -59,14 +59,36 @@ export async function getRegistrationByToken(token: string) {
     const db = createSupabaseAdminClient();
     const registration = await db.from("camp_registrations").select("id, protocol, full_name, phone, registration_status, payment_status, payment_method, shirt_size, notes, created_at").eq("id", Number(parsed.id)).eq("phone_normalized", parsed.phone).maybeSingle();
     if (registration.error || !registration.data) return registration;
-    if (registration.data.payment_method !== "Carnê") return { data: registration.data, error: null };
+    const totalAmountCents = (await getRegistrationPrice(registration.data.protocol)) * 100;
+    const audit = await db.from("admin_audit_logs").select("details").eq("entity_type", "registration_payment").eq("entity_id", registration.data.id);
+    const adminPaidAmountCents = (audit.data ?? []).reduce((sum, item) => {
+      const details = item.details as { amountCents?: unknown } | null;
+      return sum + (typeof details?.amountCents === "number" ? Math.max(0, details.amountCents) : 0);
+    }, 0);
+    if (registration.data.payment_method !== "Carnê") {
+      const paidAmountCents = registration.data.payment_status === "paid" ? totalAmountCents : Math.min(totalAmountCents, adminPaidAmountCents);
+      return { data: { ...registration.data, paymentSummary: { totalAmountCents, paidAmountCents, remainingAmountCents: Math.max(0, totalAmountCents - paidAmountCents), paymentMethod: registration.data.payment_method } }, error: null };
+    }
     const carnet = await db.from("carnet_plans").select("id, total_amount_cents, paid_amount_cents, due_date, status").eq("registration_protocol", registration.data.protocol).maybeSingle();
     if (carnet.error || !carnet.data) return { data: registration.data, error: null };
-    const carnetToken = await createCarnetLookupToken(carnet.data.id, registration.data.phone);
-    return { data: { ...registration.data, carnet: { totalAmountCents: carnet.data.total_amount_cents, paidAmountCents: carnet.data.paid_amount_cents, remainingAmountCents: Math.max(0, carnet.data.total_amount_cents - carnet.data.paid_amount_cents), dueDate: carnet.data.due_date, status: carnet.data.status, url: `/carnes?token=${encodeURIComponent(carnetToken)}` } }, error: null };
+    const currentCarnet = await refreshCarnetPrice(carnet.data, registration.data.protocol);
+    const carnetPaidAmountCents = currentCarnet.paid_amount_cents + adminPaidAmountCents;
+    const paidAmountCents = Math.min(currentCarnet.total_amount_cents, carnetPaidAmountCents);
+    const remainingAmountCents = Math.max(0, currentCarnet.total_amount_cents - paidAmountCents);
+    const carnetToken = await createCarnetLookupToken(currentCarnet.id, registration.data.phone);
+    return { data: { ...registration.data, paymentSummary: { totalAmountCents: currentCarnet.total_amount_cents, paidAmountCents, remainingAmountCents, paymentMethod: registration.data.payment_method }, carnet: { totalAmountCents: currentCarnet.total_amount_cents, paidAmountCents, remainingAmountCents, dueDate: currentCarnet.due_date, status: currentCarnet.status, url: `/carnes?token=${encodeURIComponent(carnetToken)}` } }, error: null };
   } catch {
     return { data: null, error: null };
   }
+}
+
+async function refreshCarnetPrice<T extends { id: string; registration_protocol?: string; total_amount_cents: number; paid_amount_cents: number; due_date: string; status: string }>(plan: T, protocol: string) {
+  if (plan.paid_amount_cents >= PROMOTIONAL_PAYMENT_MIN_CENTS) return plan;
+  const currentTotal = (await getRegistrationPrice(protocol)) * 100;
+  if (currentTotal === plan.total_amount_cents) return plan;
+  const db = createSupabaseAdminClient();
+  const updated = await db.from("carnet_plans").update({ total_amount_cents: currentTotal, updated_at: Math.floor(Date.now() / 1000) }).eq("id", plan.id).select("id, registration_protocol, full_name, phone, total_amount_cents, paid_amount_cents, due_date, status").maybeSingle();
+  return updated.data ?? { ...plan, total_amount_cents: currentTotal };
 }
 
 export function hashCarnetToken(token: string) {
@@ -104,10 +126,13 @@ export async function getCarnetByToken(token: string) {
   const hash = await hashCarnetToken(token);
   const db = createSupabaseAdminClient();
   const direct = await db.from("carnet_plans").select("id, registration_protocol, full_name, phone, total_amount_cents, paid_amount_cents, due_date, status").eq("access_token_hash", hash).maybeSingle();
-  if (direct.data || direct.error) return direct;
+  if (direct.error) return direct;
+  if (direct.data) return { ...direct, data: await refreshCarnetPrice(direct.data, direct.data.registration_protocol) };
   try {
     const parsed = await verifyLookupToken(token);
-    return db.from("carnet_plans").select("id, registration_protocol, full_name, phone, total_amount_cents, paid_amount_cents, due_date, status").eq("id", parsed.id).eq("phone_normalized", parsed.phone).maybeSingle();
+    const lookup = await db.from("carnet_plans").select("id, registration_protocol, full_name, phone, total_amount_cents, paid_amount_cents, due_date, status").eq("id", parsed.id).eq("phone_normalized", parsed.phone).maybeSingle();
+    if (lookup.error || !lookup.data) return lookup;
+    return { ...lookup, data: await refreshCarnetPrice(lookup.data, lookup.data.registration_protocol) };
   } catch {
     return { data: null, error: null };
   }
