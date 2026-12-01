@@ -1,4 +1,5 @@
 import { isSupabaseAdminConfigured, createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { getRegistrationPrice } from "@/lib/registration-price";
 
 export const dynamic = "force-dynamic";
 
@@ -12,7 +13,7 @@ export async function POST(request: Request) {
   if (!paymentId || (body.type && body.type !== "payment")) return Response.json({ received: true });
   const paymentResponse = await fetch(`https://api.mercadopago.com/v1/payments/${encodeURIComponent(paymentId)}`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10_000) });
   if (!paymentResponse.ok) return Response.json({ error: "Payment lookup failed" }, { status: 502 });
-  const payment = await paymentResponse.json() as { id?: string; status?: string; external_reference?: string };
+  const payment = await paymentResponse.json() as { id?: string; status?: string; external_reference?: string; transaction_amount?: number; payment_type_id?: string };
   if (payment.status === "approved" && payment.external_reference?.startsWith("CARNET:") && isSupabaseAdminConfigured()) {
     const db = createSupabaseAdminClient();
     const now = Math.floor(Date.now() / 1000);
@@ -32,10 +33,23 @@ export async function POST(request: Request) {
   } else if (payment.status === "approved" && payment.external_reference && isSupabaseAdminConfigured()) {
     const db = createSupabaseAdminClient();
     const now = Math.floor(Date.now() / 1000);
-    await Promise.all([
-      db.from("camp_registrations").update({ registration_status: "confirmed", payment_status: "paid", updated_at: now }).eq("protocol", payment.external_reference),
-      db.from("shirt_orders").update({ payment_status: "paid", updated_at: now }).eq("protocol", payment.external_reference),
-    ]);
+    const registration = await db.from("camp_registrations").select("id, protocol, payment_status").eq("protocol", payment.external_reference).maybeSingle();
+    if (registration.data) {
+      const payments = await db.from("admin_audit_logs").select("details").eq("entity_type", "registration_payment").eq("entity_id", registration.data.id);
+      const details = (payments.data ?? []).map((item) => item.details as { mercadopagoPaymentId?: unknown; amountCents?: unknown } | null);
+      const alreadyRecorded = details.some((item) => item?.mercadopagoPaymentId === (payment.id ?? paymentId));
+      const amountCents = Math.max(0, Math.round((payment.transaction_amount ?? 0) * 100));
+      if (!alreadyRecorded && amountCents > 0) {
+        await db.from("admin_audit_logs").insert({ actor_email: "mercadopago", action: "payment_recorded", entity_type: "registration_payment", entity_id: registration.data.id, details: { protocol: registration.data.protocol, amountCents, paymentMethod: payment.payment_type_id ?? "Mercado Pago", mercadopagoPaymentId: payment.id ?? paymentId }, created_at: now });
+        details.push({ amountCents, mercadopagoPaymentId: payment.id ?? paymentId });
+      }
+      const totalAmountCents = await getRegistrationPrice(registration.data.protocol).then((value) => value * 100).catch(() => 0);
+      const paidAmountCents = Math.min(totalAmountCents, details.reduce((sum, item) => sum + (typeof item?.amountCents === "number" ? Math.max(0, item.amountCents) : 0), 0));
+      const paymentStatus = totalAmountCents > 0 && paidAmountCents >= totalAmountCents ? "paid" : "partial";
+      await db.from("camp_registrations").update({ registration_status: "confirmed", payment_status: paymentStatus, updated_at: now }).eq("protocol", payment.external_reference);
+    } else {
+      await db.from("shirt_orders").update({ payment_status: "paid", updated_at: now }).eq("protocol", payment.external_reference);
+    }
   }
   return Response.json({ received: true });
 }

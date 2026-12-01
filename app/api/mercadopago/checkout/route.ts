@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { isSupabaseAdminConfigured } from "@/lib/supabase/admin";
+import { createSupabaseAdminClient, isSupabaseAdminConfigured } from "@/lib/supabase/admin";
 import { getRegistrationPrice } from "@/lib/registration-price";
 
 export const dynamic = "force-dynamic";
@@ -8,6 +8,7 @@ const requestSchema = z.object({
   kind: z.enum(["registration", "shirt"]),
   protocol: z.string().min(8).max(80),
   pagamento: z.enum(["PIX", "Cartão"]),
+  amountCents: z.coerce.number().int().positive().max(10_000_000).optional(),
   lote: z.enum(["primeiras", "proximas"]).optional(),
   inscricaoComCamiseta: z.enum(["Sim", "Não"]).optional(),
   presskit: z.enum(["Sim", "Não"]).optional(),
@@ -30,11 +31,31 @@ export async function POST(request: Request) {
   if (data.kind === "shirt") return reply({ error: "Pedidos de camisetas são confirmados pelo WhatsApp." }, 409);
   if (!isSupabaseAdminConfigured()) return reply({ error: "Inscrições temporariamente indisponíveis." }, 503);
   let registrationPrice: number;
+  let paymentAmountCents: number | undefined;
   try { registrationPrice = await getRegistrationPrice(data.protocol); }
   catch { return reply({ error: "Não foi possível consultar o valor da inscrição." }, 503); }
+  if (data.kind === "registration") {
+    const db = createSupabaseAdminClient();
+    const registration = await db.from("camp_registrations").select("id, payment_status").eq("protocol", data.protocol).maybeSingle();
+    if (registration.error || !registration.data) return reply({ error: "Inscrição não encontrada." }, 404);
+    const payments = await db.from("admin_audit_logs").select("details").eq("entity_type", "registration_payment").eq("entity_id", registration.data.id);
+    if (payments.error) return reply({ error: "Não foi possível consultar o saldo da inscrição." }, 503);
+    const paidFromPayments = (payments.data ?? []).reduce((sum, item) => {
+      const details = item.details as { amountCents?: unknown } | null;
+      return sum + (typeof details?.amountCents === "number" ? Math.max(0, details.amountCents) : 0);
+    }, 0);
+    const totalAmountCents = registrationPrice * 100;
+    const paidAmountCents = registration.data.payment_status === "paid" && paidFromPayments === 0 ? totalAmountCents : Math.min(totalAmountCents, paidFromPayments);
+    const remainingAmountCents = Math.max(0, totalAmountCents - paidAmountCents);
+    if (!remainingAmountCents) return reply({ error: "Esta inscrição já está quitada." }, 409);
+    const requestedAmountCents = data.amountCents ?? remainingAmountCents;
+    const minimumAmountCents = Math.min(10_000, remainingAmountCents);
+    if (requestedAmountCents < minimumAmountCents || requestedAmountCents > remainingAmountCents) return reply({ error: remainingAmountCents < 10_000 ? `O saldo restante é de R$ ${(remainingAmountCents / 100).toFixed(2).replace(".", ",")}.` : "O pagamento mínimo é de R$ 100,00 e não pode ultrapassar o saldo restante." }, 400);
+    paymentAmountCents = requestedAmountCents;
+  }
   const registrationLabel = registrationPrice === 550 ? "inscrição com presskit" : registrationPrice === 500 ? "inscrição com camiseta" : registrationPrice === 400 ? "lote promocional" : "demais inscrições";
   const items = data.kind === "registration"
-    ? [{ id: "acampamento-rise-2027", title: `Inscrição Acampamento Rise — ${registrationLabel}`, description: "Inscrição para o Acampamento Rise 2027", quantity: 1, unit_price: registrationPrice, currency_id: "BRL" }]
+    ? [{ id: "acampamento-rise-2027", title: `Pagamento da inscrição — ${registrationLabel}`, description: "Pagamento parcial ou total da inscrição do Acampamento Rise 2027", quantity: 1, unit_price: (paymentAmountCents ?? registrationPrice * 100) / 100, currency_id: "BRL" }]
     : [{ id: data.product === "presskit" ? "presskit-rise" : "camiseta-rise-geracao", title: data.product === "presskit" ? "Presskit Rise" : (data.edition ?? "Camiseta Rise — Geração que se levanta"), description: data.product === "presskit" ? "Caixa completa com camiseta e acessórios" : "Camiseta oficial da coleção Rise", quantity: data.quantity ?? 1, unit_price: data.product === "presskit" ? 100 : 50, currency_id: "BRL" }];
   const origin = new URL(request.url).origin;
   const paymentMethods = data.pagamento === "PIX"

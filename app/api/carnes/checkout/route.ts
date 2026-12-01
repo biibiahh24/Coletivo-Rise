@@ -18,9 +18,9 @@ export async function POST(request: Request) {
   if (new Date().toISOString().slice(0, 10) > plan.due_date) return Response.json({ error: "O prazo para quitar este carnê terminou." }, { status: 410 });
   const remaining = Math.max(0, plan.total_amount_cents - plan.paid_amount_cents);
   if (!remaining) return Response.json({ error: "Este carnê já está quitado." }, { status: 409 });
-  const minimum = remaining < 5000 ? remaining : 5000;
+  const minimum = remaining < 10_000 ? remaining : 10_000;
   if (parsed.data.amountCents < minimum || parsed.data.amountCents > remaining) {
-    return Response.json({ error: remaining < 5000 ? `O saldo restante é de R$ ${(remaining / 100).toFixed(2).replace(".", ",")}.` : "O pagamento mínimo é de R$ 50,00 e não pode ultrapassar o saldo restante." }, { status: 400 });
+    return Response.json({ error: remaining < 10_000 ? `O saldo restante é de R$ ${(remaining / 100).toFixed(2).replace(".", ",")}.` : "O pagamento mínimo é de R$ 100,00 e não pode ultrapassar o saldo restante." }, { status: 400 });
   }
   const now = Math.floor(Date.now() / 1000);
   const db = createSupabaseAdminClient();
