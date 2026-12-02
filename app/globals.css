@@ -1797,6 +1797,8 @@ body:has(.carnet-lookup-backdrop) { overflow: hidden; }
   .admin-actions { grid-template-columns: 1fr 1fr 44px; }
   .admin-details dl { grid-template-columns: 1fr; }
   .admin-demo-notice { align-items: flex-start; }
+  .admin-edit-grid { grid-template-columns: 1fr; }
+  .admin-edit-wide { grid-column: auto; }
 }
 
 @media (max-width: 440px) {
@@ -1987,11 +1989,22 @@ body:has(.carnet-lookup-backdrop) { overflow: hidden; }
 .admin-payment-button { grid-column: 1 / -1; width: 100% !important; min-height: 42px; display: inline-flex !important; align-items: center; justify-content: center; gap: 8px; color: var(--purple) !important; background: var(--lilac-soft) !important; border: 1px solid var(--border) !important; }
 .admin-payment-button:hover { background: #eadbff !important; }
 .admin-payment-button svg { width: 16px !important; height: 16px; }
+.admin-edit-button { grid-column: 1 / -1; width: 100% !important; min-height: 42px; display: inline-flex !important; align-items: center; justify-content: center; gap: 8px; color: var(--purple) !important; background: #fffaf4 !important; border: 1px solid var(--border) !important; }
+.admin-edit-button:hover { background: var(--lilac-soft) !important; }
+.admin-edit-button svg { width: 16px !important; height: 16px; }
 .admin-payment-dialog { text-align: left; }
 .admin-payment-dialog h2, .admin-payment-dialog > p { text-align: center; }
 .admin-payment-dialog label { display: grid; gap: 6px; margin-top: 14px; color: #806653; font-size: .78rem; font-weight: 850; }
 .admin-payment-dialog input, .admin-payment-dialog select, .admin-payment-dialog textarea { width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: #fffaf4; color: var(--ink); font: inherit; }
 .admin-payment-dialog textarea { min-height: 76px; resize: vertical; }
+.admin-edit-dialog { width: min(760px, 100%); max-height: min(90vh, 860px); overflow: auto; text-align: left; }
+.admin-edit-dialog > h2, .admin-edit-dialog > p { text-align: center; }
+.admin-edit-icon { color: var(--purple); background: var(--lilac-soft); }
+.admin-edit-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 20px; }
+.admin-edit-grid label { display: grid; gap: 6px; min-width: 0; color: #806653; font-size: .78rem; font-weight: 850; }
+.admin-edit-grid input, .admin-edit-grid select, .admin-edit-grid textarea { width: 100%; min-width: 0; min-height: 44px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: #fffaf4; color: var(--ink); font: inherit; }
+.admin-edit-grid textarea { min-height: 92px; resize: vertical; }
+.admin-edit-wide { grid-column: 1 / -1; }
 
 /* Rise palette: warm editorial canvas with solar orange and lilac details. */
 .site-header { background: rgba(52, 35, 63, .96); border-bottom-color: rgba(184, 154, 242, .24); }

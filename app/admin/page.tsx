@@ -283,7 +283,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
                     <span className={remainingAmountCents > 0 ? "is-due" : "is-paid"}><small>Devedor</small><strong>{formatMoney(remainingAmountCents)}</strong></span>
                   </div>
                 </div>
-                <AdminActions id={item.id} kind="registration" status={item.registration_status} paymentStatus={item.payment_status} paidAmountCents={paidAmountCents} demo={localDemo} />
+                <AdminActions id={item.id} kind="registration" status={item.registration_status} paymentStatus={item.payment_status} paidAmountCents={paidAmountCents} editable={{ fullName: item.full_name, age: item.age, guardianName: item.guardian_name, phone: item.phone, church: item.church, location: item.location, allergies: item.allergies, medication: item.medication, dietaryRestrictions: item.dietary_restrictions, attendedBefore: item.attended_before, shirtSize: item.shirt_size, paymentMethod: item.payment_method, notes: item.notes }} demo={localDemo} />
                 <details className="admin-details">
                   <summary>Ver informações de cuidado e observações</summary>
                   <dl>
@@ -310,7 +310,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
                   <p>{item.edition} · Tamanho {item.size} · {item.quantity} unidade(s)</p>
                   <div className="admin-record-meta"><span>{item.phone}</span><span>{item.payment_method} · {statusLabel(item.payment_status)}</span><span>{formatDate(item.created_at)}</span></div>
                 </div>
-                <AdminActions id={item.id} kind="shirt" status={item.order_status} paymentStatus={item.payment_status} demo={localDemo} />
+                <AdminActions id={item.id} kind="shirt" status={item.order_status} paymentStatus={item.payment_status} editable={{ fullName: item.full_name, phone: item.phone, edition: item.edition, size: item.size, quantity: item.quantity, paymentMethod: item.payment_method }} demo={localDemo} />
               </article>
             ))}
           </div>

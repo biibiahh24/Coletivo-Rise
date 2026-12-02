@@ -2,9 +2,34 @@
 
 import { useState } from "react";
 import type { FormEvent } from "react";
-import { AlertTriangle, Check, DollarSign, LoaderCircle, Trash2 } from "lucide-react";
+import { AlertTriangle, Check, DollarSign, Edit3, LoaderCircle, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { toast, Toaster } from "sonner";
+
+type RegistrationDetails = {
+  fullName: string;
+  age: number;
+  guardianName: string | null;
+  phone: string;
+  church: string;
+  location: string;
+  allergies: string | null;
+  medication: string | null;
+  dietaryRestrictions: string | null;
+  attendedBefore: string;
+  shirtSize: string;
+  paymentMethod: string;
+  notes: string | null;
+};
+
+type ShirtDetails = {
+  fullName: string;
+  phone: string;
+  edition: string;
+  size: string;
+  quantity: number;
+  paymentMethod: string;
+};
 
 type Props = {
   id: number;
@@ -12,6 +37,7 @@ type Props = {
   status: string;
   paymentStatus: string;
   paidAmountCents?: number;
+  editable: RegistrationDetails | ShirtDetails;
   demo?: boolean;
 };
 
@@ -36,7 +62,7 @@ const paymentStatuses = [
   ["refunded", "Estornado"],
 ] as const;
 
-export function AdminActions({ id, kind, status, paymentStatus, paidAmountCents = 0, demo = false }: Props) {
+export function AdminActions({ id, kind, status, paymentStatus, paidAmountCents = 0, editable, demo = false }: Props) {
   const router = useRouter();
   const [nextStatus, setNextStatus] = useState(status);
   const [nextPayment, setNextPayment] = useState(paymentStatus);
@@ -48,6 +74,33 @@ export function AdminActions({ id, kind, status, paymentStatus, paidAmountCents 
   const [paymentMethod, setPaymentMethod] = useState("Pix");
   const [paymentNotes, setPaymentNotes] = useState("");
   const [addingPayment, setAddingPayment] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
+  const [savingEdit, setSavingEdit] = useState(false);
+  const registrationDetails = editable as RegistrationDetails;
+  const shirtDetails = editable as ShirtDetails;
+  const [registrationForm, setRegistrationForm] = useState({
+    fullName: registrationDetails.fullName ?? "",
+    age: String(registrationDetails.age ?? ""),
+    guardianName: registrationDetails.guardianName ?? "",
+    phone: registrationDetails.phone ?? "",
+    church: registrationDetails.church ?? "",
+    location: registrationDetails.location ?? "",
+    allergies: registrationDetails.allergies ?? "",
+    medication: registrationDetails.medication ?? "",
+    dietaryRestrictions: registrationDetails.dietaryRestrictions ?? "",
+    attendedBefore: registrationDetails.attendedBefore ?? "Não",
+    shirtSize: registrationDetails.shirtSize ?? "Sem camiseta",
+    paymentMethod: registrationDetails.paymentMethod ?? "PIX",
+    notes: registrationDetails.notes ?? "",
+  });
+  const [shirtForm, setShirtForm] = useState({
+    fullName: shirtDetails.fullName ?? "",
+    phone: shirtDetails.phone ?? "",
+    edition: shirtDetails.edition ?? "Camiseta Rise — Levanta-te Off-white",
+    size: shirtDetails.size ?? "M",
+    quantity: String(shirtDetails.quantity ?? 1),
+    paymentMethod: shirtDetails.paymentMethod ?? "PIX",
+  });
 
   async function save() {
     setSaving(true);
@@ -55,7 +108,9 @@ export function AdminActions({ id, kind, status, paymentStatus, paidAmountCents 
       const response = await fetch("/api/admin/records", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ kind, id, status: nextStatus, paymentStatus: nextPayment }),
+        body: JSON.stringify(kind === "registration"
+          ? { kind, id, status: nextStatus, paymentStatus: nextPayment, ...registrationForm, age: Number(registrationForm.age) }
+          : { kind, id, status: nextStatus, paymentStatus: nextPayment, ...shirtForm, quantity: Number(shirtForm.quantity) }),
       });
       const result = await response.json() as { error?: string };
       if (!response.ok) throw new Error(result.error ?? "Não foi possível atualizar.");
@@ -65,6 +120,26 @@ export function AdminActions({ id, kind, status, paymentStatus, paidAmountCents 
       toast.error(error instanceof Error ? error.message : "Não foi possível atualizar.");
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function saveEdit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSavingEdit(true);
+    try {
+      const body = kind === "registration"
+        ? { kind, id, status: nextStatus, paymentStatus: nextPayment, ...registrationForm, age: Number(registrationForm.age) }
+        : { kind, id, status: nextStatus, paymentStatus: nextPayment, ...shirtForm, quantity: Number(shirtForm.quantity) };
+      const response = await fetch("/api/admin/records", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      const result = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(result.error ?? "Não foi possível editar o registro.");
+      toast.success("Informações atualizadas.");
+      setEditOpen(false);
+      router.refresh();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível editar o registro.");
+    } finally {
+      setSavingEdit(false);
     }
   }
 
@@ -126,12 +201,51 @@ export function AdminActions({ id, kind, status, paymentStatus, paidAmountCents 
       {kind === "registration" && <button type="button" className="admin-payment-button" onClick={() => setPaymentOpen(true)} disabled={demo || addingPayment}>
         <DollarSign /> Adicionar pagamento
       </button>}
+      <button type="button" className="admin-edit-button" onClick={() => setEditOpen(true)} disabled={demo || savingEdit}>
+        <Edit3 /> Editar informações
+      </button>
       <button type="button" onClick={save} disabled={demo || !changed || saving} aria-label={demo ? "Alterações desativadas na demonstração" : "Salvar alterações"}>
         {saving ? <LoaderCircle className="spinner" /> : <Check />}
       </button>
       <button className="admin-delete-button" type="button" onClick={remove} disabled={demo || saving || deleting} aria-label={demo ? "Exclusão desativada na demonstração" : "Apagar registro"}>
         {deleting ? <LoaderCircle className="spinner" /> : <Trash2 />}
       </button>
+      {editOpen && (
+        <div className="admin-confirm-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !savingEdit) setEditOpen(false); }}>
+          <form className="admin-confirm-dialog admin-edit-dialog" onSubmit={saveEdit}>
+            <div className="admin-confirm-icon admin-edit-icon"><Edit3 /></div>
+            <h2>Editar informações</h2>
+            <p>Atualize os dados deste {kind === "registration" ? "participante" : "pedido"}.</p>
+            {kind === "registration" ? (
+              <div className="admin-edit-grid">
+                <label><span>Nome completo *</span><input required maxLength={120} value={registrationForm.fullName} onChange={(event) => setRegistrationForm((current) => ({ ...current, fullName: event.target.value }))} /></label>
+                <label><span>Idade *</span><input required type="number" min={10} max={99} value={registrationForm.age} onChange={(event) => setRegistrationForm((current) => ({ ...current, age: event.target.value }))} /></label>
+                <label><span>Responsável</span><input maxLength={120} value={registrationForm.guardianName} onChange={(event) => setRegistrationForm((current) => ({ ...current, guardianName: event.target.value }))} /></label>
+                <label><span>Telefone / WhatsApp *</span><input required inputMode="numeric" maxLength={11} value={registrationForm.phone} onChange={(event) => setRegistrationForm((current) => ({ ...current, phone: event.target.value.replace(/\D/g, "").slice(0, 11) }))} /></label>
+                <label><span>Igreja *</span><input required maxLength={120} value={registrationForm.church} onChange={(event) => setRegistrationForm((current) => ({ ...current, church: event.target.value }))} /></label>
+                <label><span>Cidade / Bairro *</span><input required maxLength={160} value={registrationForm.location} onChange={(event) => setRegistrationForm((current) => ({ ...current, location: event.target.value }))} /></label>
+                <label><span>Já participou antes?</span><select value={registrationForm.attendedBefore} onChange={(event) => setRegistrationForm((current) => ({ ...current, attendedBefore: event.target.value }))}><option>Sim</option><option>Não</option></select></label>
+                <label><span>Tamanho da camiseta</span><select value={registrationForm.shirtSize} onChange={(event) => setRegistrationForm((current) => ({ ...current, shirtSize: event.target.value }))}>{["Sem camiseta", "PP", "P", "M", "G", "GG", "XG"].map((size) => <option key={size}>{size}</option>)}</select></label>
+                <label><span>Forma de pagamento</span><select value={registrationForm.paymentMethod} onChange={(event) => setRegistrationForm((current) => ({ ...current, paymentMethod: event.target.value }))}>{["PIX", "Cartão", "Dinheiro", "Carnê"].map((method) => <option key={method}>{method}</option>)}</select></label>
+                <label><span>Alergias</span><input maxLength={300} value={registrationForm.allergies} onChange={(event) => setRegistrationForm((current) => ({ ...current, allergies: event.target.value }))} /></label>
+                <label><span>Uso de medicação</span><input maxLength={300} value={registrationForm.medication} onChange={(event) => setRegistrationForm((current) => ({ ...current, medication: event.target.value }))} /></label>
+                <label><span>Restrição alimentar</span><input maxLength={300} value={registrationForm.dietaryRestrictions} onChange={(event) => setRegistrationForm((current) => ({ ...current, dietaryRestrictions: event.target.value }))} /></label>
+                <label className="admin-edit-wide"><span>Observações / detalhes</span><textarea maxLength={1000} rows={4} value={registrationForm.notes} onChange={(event) => setRegistrationForm((current) => ({ ...current, notes: event.target.value }))} /></label>
+              </div>
+            ) : (
+              <div className="admin-edit-grid">
+                <label><span>Nome completo *</span><input required maxLength={120} value={shirtForm.fullName} onChange={(event) => setShirtForm((current) => ({ ...current, fullName: event.target.value }))} /></label>
+                <label><span>Telefone / WhatsApp *</span><input required inputMode="numeric" maxLength={11} value={shirtForm.phone} onChange={(event) => setShirtForm((current) => ({ ...current, phone: event.target.value.replace(/\D/g, "").slice(0, 11) }))} /></label>
+                <label className="admin-edit-wide"><span>Produto</span><select value={shirtForm.edition} onChange={(event) => setShirtForm((current) => ({ ...current, edition: event.target.value }))}>{["Camiseta Rise — Levanta-te Off-white", "Camiseta Rise — Levanta-te Roxa", "Camiseta Rise — Geração que se levanta", "Presskit Rise"].map((edition) => <option key={edition}>{edition}</option>)}</select></label>
+                <label><span>Tamanho</span><select value={shirtForm.size} onChange={(event) => setShirtForm((current) => ({ ...current, size: event.target.value }))}>{["P", "M", "G", "GG"].map((size) => <option key={size}>{size}</option>)}</select></label>
+                <label><span>Quantidade</span><input required type="number" min={1} max={20} value={shirtForm.quantity} onChange={(event) => setShirtForm((current) => ({ ...current, quantity: event.target.value }))} /></label>
+                <label><span>Forma de pagamento</span><select value={shirtForm.paymentMethod} onChange={(event) => setShirtForm((current) => ({ ...current, paymentMethod: event.target.value }))}>{["PIX", "Cartão", "Dinheiro"].map((method) => <option key={method}>{method}</option>)}</select></label>
+              </div>
+            )}
+            <div className="admin-confirm-actions"><button type="button" className="admin-confirm-cancel" onClick={() => setEditOpen(false)} disabled={savingEdit}>Cancelar</button><button type="submit" className="admin-confirm-delete" disabled={savingEdit}>{savingEdit ? <LoaderCircle className="spinner" /> : "Salvar informações"}</button></div>
+          </form>
+        </div>
+      )}
       {confirmOpen && (
         <div className="admin-confirm-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !deleting) setConfirmOpen(false); }}>
           <section className="admin-confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby={`delete-title-${kind}-${id}`}>

@@ -121,8 +121,11 @@ test("presents the Rise products in the interactive storefront", async () => {
   const adminPaymentRoute = await readFile(new URL("app/api/admin/registration-payments/route.ts", root), "utf8");
   assert.match(adminActions, /Adicionar pagamento/);
   assert.match(adminActions, /registration-payments/);
+  assert.match(adminActions, /Editar informações/);
   assert.match(adminPaymentRoute, /payment_recorded/);
   assert.match(adminPaymentRoute, /paymentStatus = paidAfter >= totalCents \? "paid" : "partial"/);
+  assert.match(await readFile(new URL("app/api/admin/records/route.ts", root), "utf8"), /record_update/);
+  assert.match(await readFile(new URL("app/api/admin/records/route.ts", root), "utf8"), /guardianName/);
 });
 
 test("shows unique memories from previous camp editions", async () => {
