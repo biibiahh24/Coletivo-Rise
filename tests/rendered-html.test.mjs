@@ -113,6 +113,10 @@ test("presents the Rise products in the interactive storefront", async () => {
   assert.match(adminTabs, />\s*Inscrições\s*</);
   assert.match(adminPage, /registrationPayments/);
   assert.match(adminPage, /paidAmountCents/);
+  assert.match(adminPage, /admin-financial-summary/);
+  assert.match(adminPage, /Já pago/);
+  assert.match(adminPage, /Devedor/);
+  assert.match(adminPage, /getRegistrationPrices/);
   const adminActions = await readFile(new URL("app/admin/admin-actions.tsx", root), "utf8");
   const adminPaymentRoute = await readFile(new URL("app/api/admin/registration-payments/route.ts", root), "utf8");
   assert.match(adminActions, /Adicionar pagamento/);

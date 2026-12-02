@@ -4,6 +4,7 @@ import { CreditCard, Download, FileCheck2, LogOut, Search, ShieldCheck, Shirt, U
 import { redirect } from "next/navigation";
 import { getAdminForRequest } from "@/lib/admin-auth";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { getRegistrationPrices } from "@/lib/registration-price";
 import { AdminActions } from "./admin-actions";
 import { AdminSectionTabs } from "./admin-section-tabs";
 import { AdminSignOut } from "./admin-sign-out";
@@ -34,6 +35,7 @@ type Registration = {
   created_at: number;
 };
 type RegistrationPayment = { entity_id: number; details: { amountCents?: number } | null };
+type RegistrationCarnet = { registration_protocol: string; paid_amount_cents: number };
 
 type ShirtOrder = {
   id: number;
@@ -83,6 +85,10 @@ function formatDate(timestamp: number) {
     .format(new Date(timestamp * 1000));
 }
 
+function formatMoney(cents: number) {
+  return `R$ ${(Math.max(0, cents) / 100).toFixed(2).replace(".", ",")}`;
+}
+
 function statusLabel(value: string) {
   return ({ pending: "Pendente", confirmed: "Confirmada", waitlist: "Lista de espera", cancelled: "Cancelada", separated: "Separado", delivered: "Entregue", partial: "Parcial", paid: "Pago", overdue: "Atrasado", refunded: "Estornado" } as Record<string, string>)[value] ?? value;
 }
@@ -129,6 +135,8 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
 
   let registrations: Registration[] = [];
   let registrationPayments: RegistrationPayment[] = [];
+  let registrationCarnets: RegistrationCarnet[] = [];
+  let registrationPrices = new Map<string, number>();
   let shirts: ShirtOrder[] = [];
   let carnets: CarnetPlan[] = [];
   let carnetPayments: CarnetPayment[] = [];
@@ -154,6 +162,12 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
         const payments = await db!.from("admin_audit_logs").select("entity_id, details").eq("entity_type", "registration_payment").in("entity_id", registrationIds);
         if (payments.error) throw payments.error;
         registrationPayments = payments.data as RegistrationPayment[];
+
+        const protocols = registrations.map((item) => item.protocol);
+        const carnets = await db!.from("carnet_plans").select("registration_protocol, paid_amount_cents").in("registration_protocol", protocols);
+        if (carnets.error) throw carnets.error;
+        registrationCarnets = carnets.data as RegistrationCarnet[];
+        registrationPrices = await getRegistrationPrices(protocols);
       }
     }
   } else if (view === "shirts") {
@@ -249,15 +263,27 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
         {view === "registrations" || view === "registrations_presskit" || view === "registrations_all" ? (
           <div className="admin-records">
             {registrations.length === 0 && <p className="admin-empty">Nenhuma inscrição encontrada.</p>}
-            {registrations.map((item) => (
-              <article className="admin-record" key={item.id}>
+            {registrations.map((item) => {
+              const totalAmountCents = (registrationPrices.get(item.protocol) ?? (hasPresskit(item) ? 550 : item.notes?.startsWith("Inscrição com camiseta") ? 500 : 450)) * 100;
+              const adminPaidAmountCents = registrationPayments.filter((payment) => payment.entity_id === item.id).reduce((total, payment) => total + (payment.details?.amountCents ?? 0), 0);
+              const carnetPaidAmountCents = registrationCarnets.find((carnet) => carnet.registration_protocol === item.protocol)?.paid_amount_cents ?? 0;
+              const paidAmountCents = Math.min(totalAmountCents, item.payment_method === "Carnê"
+                ? carnetPaidAmountCents + adminPaidAmountCents
+                : item.payment_status === "paid" && adminPaidAmountCents === 0 ? totalAmountCents : adminPaidAmountCents);
+              const remainingAmountCents = Math.max(0, totalAmountCents - paidAmountCents);
+              return <article className="admin-record" key={item.id}>
                 <div className="admin-record-main">
                   <div><span className={`status-badge status-${item.registration_status}`}>{statusLabel(item.registration_status)}</span><small>{item.protocol}</small></div>
                   <h2>{item.full_name}</h2>
                   <p>{item.age} anos · {item.church} · {item.location}</p>
                   <div className="admin-record-meta"><span>{item.phone}</span><span>Camiseta {item.shirt_size}</span><span>{item.payment_method} · {statusLabel(item.payment_status)}</span>{hasPresskit(item) && <span>Ingresso + presskit · R$ 550,00</span>}<span>{formatDate(item.created_at)}</span></div>
+                  <div className="admin-financial-summary" aria-label={`Resumo financeiro de ${item.full_name}`}>
+                    <span><small>Total</small><strong>{formatMoney(totalAmountCents)}</strong></span>
+                    <span><small>Já pago</small><strong>{formatMoney(paidAmountCents)}</strong></span>
+                    <span className={remainingAmountCents > 0 ? "is-due" : "is-paid"}><small>Devedor</small><strong>{formatMoney(remainingAmountCents)}</strong></span>
+                  </div>
                 </div>
-                <AdminActions id={item.id} kind="registration" status={item.registration_status} paymentStatus={item.payment_status} paidAmountCents={registrationPayments.filter((payment) => payment.entity_id === item.id).reduce((total, payment) => total + (payment.details?.amountCents ?? 0), 0)} demo={localDemo} />
+                <AdminActions id={item.id} kind="registration" status={item.registration_status} paymentStatus={item.payment_status} paidAmountCents={paidAmountCents} demo={localDemo} />
                 <details className="admin-details">
                   <summary>Ver informações de cuidado e observações</summary>
                   <dl>
@@ -270,8 +296,8 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
                   </dl>
                   {item.receipt_key && <a className="receipt-link" href={`/api/admin/receipt?id=${item.id}`} target="_blank" rel="noreferrer">Abrir comprovante</a>}
                 </details>
-              </article>
-            ))}
+              </article>;
+            })}
           </div>
         ) : view === "shirts" ? (
           <div className="admin-records">

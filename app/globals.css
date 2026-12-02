@@ -1513,6 +1513,12 @@ body:has(.edition-lightbox) { overflow: hidden; }
 body:has(.carnet-lookup-backdrop) { overflow: hidden; }
 .carnet-admin-summary { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 15px; }
 .carnet-admin-summary span { padding: 7px 10px; border-radius: 999px; background: var(--lilac-soft); color: var(--purple); font-size: .78rem; font-weight: 800; }
+.admin-financial-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 15px; }
+.admin-financial-summary span { display: grid; gap: 3px; min-width: 0; padding: 10px 12px; border: 1px solid rgba(62, 30, 83, .1); border-radius: 13px; background: #fffaf5; }
+.admin-financial-summary small { color: #806653; font-size: .7rem; font-weight: 800; }
+.admin-financial-summary strong { color: var(--purple); font-size: .94rem; overflow-wrap: anywhere; }
+.admin-financial-summary .is-due strong { color: #d9471a; }
+.admin-financial-summary .is-paid strong { color: #16805d; }
 .registration-status-card { display: grid; gap: 12px; margin: 28px 0; padding: 22px; border-radius: 18px; color: var(--purple); background: #eadfff; }
 .registration-status-card div { display: grid; gap: 4px; }
 .registration-status-card span { font-size: .8rem; color: #725b4c; }
