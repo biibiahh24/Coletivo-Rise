@@ -50,6 +50,10 @@ test("separa filtros de pagamento e status das inscrições no painel", async ()
   assert.match(adminPage, /Pagamento parcial/);
   assert.match(adminPage, /Todos com pagamento/);
   assert.match(adminPage, /matchesRegistrationFilter/);
+  assert.match(adminPage, /AdminFilterSelect/);
+  const adminFilterSelect = await readFile(new URL("app/admin/admin-filter-select.tsx", root), "utf8");
+  assert.match(adminFilterSelect, /requestSubmit/);
+  assert.match(adminFilterSelect, /defaultValue/);
   assert.match(adminPage, /Lista de espera/);
   assert.match(adminPage, /Pendentes/);
 });

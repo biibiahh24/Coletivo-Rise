@@ -6,6 +6,7 @@ import { getAdminForRequest } from "@/lib/admin-auth";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getRegistrationPrices } from "@/lib/registration-price";
 import { AdminActions } from "./admin-actions";
+import { AdminFilterSelect } from "./admin-filter-select";
 import { AdminSectionTabs } from "./admin-section-tabs";
 import { AdminSignOut } from "./admin-sign-out";
 
@@ -271,16 +272,15 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
         </div>
 
         <form className="admin-filters" method="get">
-          <input type="hidden" name="view" value={view} />
+          <input type="hidden" name="view" defaultValue={view} />
           <label><Search /><input name="q" defaultValue={query} placeholder="Buscar nome, protocolo ou telefone" /></label>
-          <select name="status" defaultValue={filterStatus} aria-label="Filtrar por status">
-            <option value="">Todos os status</option>
-            {(view === "registrations" || view === "registrations_presskit" || view === "registrations_all"
+          <AdminFilterSelect
+            value={filterStatus}
+            options={view === "registrations" || view === "registrations_presskit" || view === "registrations_all"
               ? [["payment_paid", "Pagamento total"], ["payment_partial", "Pagamento parcial"], ["payment_any", "Todos com pagamento"], ["confirmed", "Confirmadas"], ["waitlist", "Lista de espera"], ["pending", "Pendentes"], ["cancelled", "Canceladas"]]
               : view === "shirts" ? [["pending", "Novo"], ["separated", "Separado"], ["delivered", "Entregue"], ["cancelled", "Cancelado"]]
-              : [["pending", "Pendente"], ["paid", "Pago"], ["overdue", "Atrasado"]]
-            ).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
-          </select>
+              : [["pending", "Pendente"], ["paid", "Pago"], ["overdue", "Atrasado"]]}
+          />
           <button type="submit">Filtrar</button>
         </form>
 
