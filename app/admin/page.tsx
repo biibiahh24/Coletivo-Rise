@@ -98,10 +98,22 @@ function hasPresskit(item: Registration) {
   return notes.includes("presskit: sim") || notes.includes("presskit: em breve");
 }
 
-function matchesRegistrationFilter(item: Registration, filter: string) {
-  if (filter === "payment_paid") return item.payment_status === "paid";
-  if (filter === "payment_partial") return item.payment_status === "partial";
-  if (filter === "payment_any") return item.payment_status === "paid" || item.payment_status === "partial";
+function getRegistrationPaidAmountCents(item: Registration, totalAmountCents: number, registrationPayments: RegistrationPayment[], registrationCarnets: RegistrationCarnet[]) {
+  const adminPaidAmountCents = registrationPayments
+    .filter((payment) => payment.entity_id === item.id)
+    .reduce((total, payment) => total + (payment.details?.amountCents ?? 0), 0);
+  const carnetPaidAmountCents = registrationCarnets.find((carnet) => carnet.registration_protocol === item.protocol)?.paid_amount_cents ?? 0;
+  return Math.min(totalAmountCents, item.payment_method === "Carnê"
+    ? carnetPaidAmountCents + adminPaidAmountCents
+    : item.payment_status === "paid" && adminPaidAmountCents === 0 ? totalAmountCents : adminPaidAmountCents);
+}
+
+function matchesRegistrationFilter(item: Registration, filter: string, paidAmountCents = 0, totalAmountCents = 0) {
+  const paymentStatus = item.payment_status.toLocaleLowerCase("pt-BR");
+  const hasPayment = paidAmountCents > 0 || paymentStatus === "paid" || paymentStatus === "partial";
+  if (filter === "payment_paid") return paymentStatus === "paid" || (totalAmountCents > 0 && paidAmountCents >= totalAmountCents);
+  if (filter === "payment_partial") return paymentStatus === "partial" || (paidAmountCents > 0 && paidAmountCents < totalAmountCents);
+  if (filter === "payment_any") return hasPayment;
   if (!filter) return true;
   return item.registration_status === filter;
 }
@@ -151,17 +163,13 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
   if (view === "registrations" || view === "registrations_presskit" || view === "registrations_all") {
     if (localDemo) {
       const normalizedQuery = query.toLocaleLowerCase("pt-BR");
-        registrations = demoRegistrations.filter((item) =>
+      registrations = demoRegistrations.filter((item) =>
         (view === "registrations_all" || (view === "registrations_presskit" ? hasPresskit(item) : !hasPresskit(item))) &&
         (!normalizedQuery || [item.full_name, item.protocol, item.phone].some((value) => value.toLocaleLowerCase("pt-BR").includes(normalizedQuery))) &&
         matchesRegistrationFilter(item, filterStatus),
       );
     } else {
-      let request = db!.from("camp_registrations").select("*").order("created_at", { ascending: false }).limit(500);
-      if (filterStatus === "payment_paid") request = request.eq("payment_status", "paid");
-      else if (filterStatus === "payment_partial") request = request.eq("payment_status", "partial");
-      else if (filterStatus === "payment_any") request = request.in("payment_status", ["paid", "partial"]);
-      else if (filterStatus) request = request.eq("registration_status", filterStatus);
+      const request = db!.from("camp_registrations").select("*").order("created_at", { ascending: false }).limit(500);
       const result = await request;
       if (result.error) throw result.error;
       const normalizedQuery = query.toLocaleLowerCase("pt-BR");
@@ -180,6 +188,11 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
         registrationCarnets = carnets.data as RegistrationCarnet[];
         registrationPrices = await getRegistrationPrices(protocols);
       }
+      registrations = registrations.filter((item) => {
+        const totalAmountCents = (registrationPrices.get(item.protocol) ?? (hasPresskit(item) ? 550 : item.notes?.startsWith("Inscrição com camiseta") ? 500 : 450)) * 100;
+        const paidAmountCents = getRegistrationPaidAmountCents(item, totalAmountCents, registrationPayments, registrationCarnets);
+        return matchesRegistrationFilter(item, filterStatus, paidAmountCents, totalAmountCents);
+      });
     }
   } else if (view === "shirts") {
     if (localDemo) {
@@ -276,11 +289,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
             {registrations.length === 0 && <p className="admin-empty">Nenhuma inscrição encontrada.</p>}
             {registrations.map((item) => {
               const totalAmountCents = (registrationPrices.get(item.protocol) ?? (hasPresskit(item) ? 550 : item.notes?.startsWith("Inscrição com camiseta") ? 500 : 450)) * 100;
-              const adminPaidAmountCents = registrationPayments.filter((payment) => payment.entity_id === item.id).reduce((total, payment) => total + (payment.details?.amountCents ?? 0), 0);
-              const carnetPaidAmountCents = registrationCarnets.find((carnet) => carnet.registration_protocol === item.protocol)?.paid_amount_cents ?? 0;
-              const paidAmountCents = Math.min(totalAmountCents, item.payment_method === "Carnê"
-                ? carnetPaidAmountCents + adminPaidAmountCents
-                : item.payment_status === "paid" && adminPaidAmountCents === 0 ? totalAmountCents : adminPaidAmountCents);
+              const paidAmountCents = getRegistrationPaidAmountCents(item, totalAmountCents, registrationPayments, registrationCarnets);
               const remainingAmountCents = Math.max(0, totalAmountCents - paidAmountCents);
               return <article className="admin-record" key={item.id}>
                 <div className="admin-record-main">
