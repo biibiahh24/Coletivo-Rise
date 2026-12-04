@@ -98,6 +98,14 @@ function hasPresskit(item: Registration) {
   return notes.includes("presskit: sim") || notes.includes("presskit: em breve");
 }
 
+function matchesRegistrationFilter(item: Registration, filter: string) {
+  if (filter === "payment_paid") return item.payment_status === "paid";
+  if (filter === "payment_partial") return item.payment_status === "partial";
+  if (filter === "payment_any") return item.payment_status === "paid" || item.payment_status === "partial";
+  if (!filter) return true;
+  return item.registration_status === filter;
+}
+
 export default async function AdminPage({ searchParams }: { searchParams: SearchParams }) {
   const requestHeaders = await headers();
   const localDemo = isLocalDevelopment(requestHeaders);
@@ -146,11 +154,14 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
         registrations = demoRegistrations.filter((item) =>
         (view === "registrations_all" || (view === "registrations_presskit" ? hasPresskit(item) : !hasPresskit(item))) &&
         (!normalizedQuery || [item.full_name, item.protocol, item.phone].some((value) => value.toLocaleLowerCase("pt-BR").includes(normalizedQuery))) &&
-        (!filterStatus || item.registration_status === filterStatus),
+        matchesRegistrationFilter(item, filterStatus),
       );
     } else {
       let request = db!.from("camp_registrations").select("*").order("created_at", { ascending: false }).limit(500);
-      if (filterStatus) request = request.eq("registration_status", filterStatus);
+      if (filterStatus === "payment_paid") request = request.eq("payment_status", "paid");
+      else if (filterStatus === "payment_partial") request = request.eq("payment_status", "partial");
+      else if (filterStatus === "payment_any") request = request.in("payment_status", ["paid", "partial"]);
+      else if (filterStatus) request = request.eq("registration_status", filterStatus);
       const result = await request;
       if (result.error) throw result.error;
       const normalizedQuery = query.toLocaleLowerCase("pt-BR");
@@ -252,7 +263,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
           <select name="status" defaultValue={filterStatus} aria-label="Filtrar por status">
             <option value="">Todos os status</option>
             {(view === "registrations" || view === "registrations_presskit" || view === "registrations_all"
-              ? [["pending", "Pendente"], ["confirmed", "Confirmada"], ["waitlist", "Lista de espera"], ["cancelled", "Cancelada"]]
+              ? [["payment_paid", "Pagamento total"], ["payment_partial", "Pagamento parcial"], ["payment_any", "Todos com pagamento"], ["confirmed", "Confirmadas"], ["waitlist", "Lista de espera"], ["pending", "Pendentes"], ["cancelled", "Canceladas"]]
               : view === "shirts" ? [["pending", "Novo"], ["separated", "Separado"], ["delivered", "Entregue"], ["cancelled", "Cancelado"]]
               : [["pending", "Pendente"], ["paid", "Pago"], ["overdue", "Atrasado"]]
             ).map(([value, label]) => <option value={value} key={value}>{label}</option>)}

@@ -41,6 +41,19 @@ test("provides a Supabase-backed administrative login", async () => {
   assert.match(proxy, /getClaims/);
 });
 
+test("separa filtros de pagamento e status das inscrições no painel", async () => {
+  const adminPage = await readFile(new URL("app/admin/page.tsx", root), "utf8");
+  assert.match(adminPage, /payment_paid/);
+  assert.match(adminPage, /payment_partial/);
+  assert.match(adminPage, /payment_any/);
+  assert.match(adminPage, /Pagamento total/);
+  assert.match(adminPage, /Pagamento parcial/);
+  assert.match(adminPage, /Todos com pagamento/);
+  assert.match(adminPage, /matchesRegistrationFilter/);
+  assert.match(adminPage, /Lista de espera/);
+  assert.match(adminPage, /Pendentes/);
+});
+
 test("links the registration page to the protected admin area", async () => {
   const siteChrome = await readFile(new URL("app/components/site-chrome.tsx", root), "utf8");
   assert.match(siteChrome, /href="\/admin"/);
