@@ -22,11 +22,20 @@ test("checkout de camiseta aceita as edições usadas pelo formulário e usa R$ 
 test("checkout de inscrição mantém os quatro preços informados", async () => {
   const checkout = await read("app/api/mercadopago/checkout/route.ts");
   const pricing = await read("lib/registration-price.ts");
+  const formConfig = await read("app/api/form-config/route.ts");
+  const camp = await read("app/acampamento/page.tsx");
+  const form = await read("app/components/registration-form.tsx");
+  const inscription = await read("app/inscricao/page.tsx");
   assert.match(checkout, /await getRegistrationPrice\(data\.protocol\)/);
   assert.match(pricing, /PROMOTIONAL_PAYMENT_MIN_CENTS = 10_000/);
   assert.match(pricing, /guarantees\.size < PROMOTIONAL_SLOTS \? 400 : 450/);
   assert.match(pricing, /startsWith\("Inscrição com camiseta"\).*return 500/);
   assert.match(pricing, /includes\("Presskit: Sim"\).*return 550/);
+  assert.match(formConfig, /let promotionalGuarantees = PROMOTIONAL_SLOTS/);
+  assert.match(camp, /INSCRIÇÕES ATUAIS<\/small>R\$ 450,00/);
+  assert.doesNotMatch(camp, /10 PRIMEIRAS INSCRIÇÕES/);
+  assert.match(form, /Não — inscrição por R\$ 450,00/);
+  assert.match(inscription, /10 vagas promocionais já foram encerradas/);
 });
 
 test("presskit mantém a camiseta incluída no formulário", async () => {

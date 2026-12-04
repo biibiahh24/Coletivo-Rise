@@ -51,6 +51,8 @@ export async function getRegistrationPrice(protocol: string) {
   if (registration.notes?.startsWith("Inscrição com camiseta")) return 500;
   const guarantees = await getPromotionalGuaranteeIds();
   if (guarantees.has(registration.id)) return 400;
+  // Após as 10 garantias, inscrições sem pagamento elegível (inclusive as antigas)
+  // deixam de herdar o lote promocional e passam ao valor normal.
   return guarantees.size < PROMOTIONAL_SLOTS ? 400 : 450;
 }
 

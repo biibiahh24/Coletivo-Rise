@@ -48,6 +48,18 @@ test("links the registration page to the protected admin area", async () => {
   assert.match(siteChrome, /Área administrativa/);
 });
 
+test("shows a styled temporary notice for missing registration fields", async () => {
+  const registrationForm = await readFile(new URL("app/components/registration-form.tsx", root), "utf8");
+  const globalStyles = await readFile(new URL("app/globals.css", root), "utf8");
+  assert.match(registrationForm, /noValidate/);
+  assert.match(registrationForm, /showValidationNotice/);
+  assert.match(registrationForm, /Falta preencher:/);
+  assert.match(registrationForm, /registration-validation-notice/);
+  assert.match(registrationForm, /setActiveSection\(missing\[0\]\.section\)/);
+  assert.match(globalStyles, /\.registration-validation-notice/);
+  assert.match(globalStyles, /registration-notice-in/);
+});
+
 test("provides a phone-based registration status lookup", async () => {
   const siteChrome = await readFile(new URL("app/components/site-chrome.tsx", root), "utf8");
   const lookupRoute = await readFile(new URL("app/api/inscricoes/lookup/route.ts", root), "utf8");

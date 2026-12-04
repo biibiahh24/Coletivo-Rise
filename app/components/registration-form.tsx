@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CheckCircle2, CircleDollarSign, HeartPulse, LoaderCircle, Send, Shirt, UserRound } from "lucide-react";
+import { AlertTriangle, CheckCircle2, CircleDollarSign, HeartPulse, LoaderCircle, Send, Shirt, UserRound, X } from "lucide-react";
 import { toast, Toaster } from "sonner";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -34,8 +34,20 @@ export function RegistrationForm({ initialLote = "", initialPresskit = "", initi
   const [sending, setSending] = useState(false);
   const [turnstileToken, setTurnstileToken] = useState("");
   const [resetSignal, setResetSignal] = useState(0);
+  const [validationNotice, setValidationNotice] = useState<Array<{ label: string; section: 1 | 2 | 3 }>>([]);
   const idempotencyKey = useRef<string | null>(null);
+  const validationTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const handleToken = useCallback((token: string) => setTurnstileToken(token), []);
+
+  useEffect(() => () => {
+    if (validationTimer.current) clearTimeout(validationTimer.current);
+  }, []);
+
+  function showValidationNotice(items: Array<{ label: string; section: 1 | 2 | 3 }>) {
+    setValidationNotice(items);
+    if (validationTimer.current) clearTimeout(validationTimer.current);
+    validationTimer.current = setTimeout(() => setValidationNotice([]), 4800);
+  }
 
   useEffect(() => {
     let active = true;
@@ -49,20 +61,36 @@ export function RegistrationForm({ initialLote = "", initialPresskit = "", initi
     event.preventDefault();
     const submitter = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
     const intent = submitter?.value === "pay-now" ? "pay-now" : "pay-later";
-    if (!participou || !inscricaoComCamiseta || ((inscricaoComCamiseta === "Sim" || presskit === "Sim") && (!camiseta || !corCamiseta)) || !lote || !pagamento || !presskit || !confirmed || !turnstileToken) {
-      toast.error("Preencha as seleções e confirme as informações para continuar.");
+    const form = event.currentTarget;
+    const formData = new FormData(form);
+    const text = (name: string) => String(formData.get(name) ?? "").trim();
+    const ageValue = Number(idade);
+    const phoneValue = text("telefone").replace(/\D/g, "");
+    const missing: Array<{ label: string; section: 1 | 2 | 3 }> = [];
+    if (!text("nome")) missing.push({ label: "Nome completo", section: 1 });
+    if (!idade) missing.push({ label: "Idade", section: 1 });
+    if (!text("responsavel") && ageValue >= 10 && ageValue < 18) missing.push({ label: "Responsável pelo menor de idade", section: 1 });
+    if (!phoneValue) missing.push({ label: "Telefone / WhatsApp", section: 1 });
+    else if (phoneValue.length < 10 || phoneValue.length > 11) missing.push({ label: "Telefone / WhatsApp com DDD", section: 1 });
+    if (!text("igreja")) missing.push({ label: "Igreja", section: 1 });
+    if (!text("endereco")) missing.push({ label: "Cidade / Bairro", section: 1 });
+    if (idade && (ageValue < 10 || ageValue > 99)) missing.push({ label: "Idade entre 10 e 99 anos", section: 1 });
+    if (!participou) missing.push({ label: "Já participou antes?", section: 3 });
+    if (!inscricaoComCamiseta) missing.push({ label: "Adicionar camiseta?", section: 3 });
+    if ((inscricaoComCamiseta === "Sim" || presskit === "Sim") && !camiseta) missing.push({ label: "Tamanho da camiseta", section: 3 });
+    if ((inscricaoComCamiseta === "Sim" || presskit === "Sim") && !corCamiseta) missing.push({ label: "Cor da camiseta", section: 3 });
+    if (!lote) missing.push({ label: "Lote da inscrição (aguarde o carregamento)", section: 3 });
+    if (!pagamento) missing.push({ label: "Forma de pagamento", section: 3 });
+    if (!presskit) missing.push({ label: "Adicionar presskit?", section: 3 });
+    if (!confirmed) missing.push({ label: "Confirmação das informações e política de privacidade", section: 3 });
+    if (!turnstileToken) missing.push({ label: "Verificação de segurança", section: 3 });
+    if (missing.length) {
+      setActiveSection(missing[0].section);
+      showValidationNotice(missing);
       return;
     }
     if (intent === "pay-now" && pagamento !== "PIX" && pagamento !== "Cartão" && pagamento !== "Carnê") {
       toast.error("Para pagar agora, selecione PIX ou Cartão em forma de pagamento.");
-      return;
-    }
-    const form = event.currentTarget;
-    const formData = new FormData(form);
-    const idadeValue = Number(formData.get("idade"));
-    const responsavelValue = String(formData.get("responsavel") ?? "").trim();
-    if (idadeValue < 18 && !responsavelValue) {
-      toast.error("Informe o responsável pelo participante menor de idade.");
       return;
     }
     const file = formData.get("comprovante");
@@ -74,7 +102,6 @@ export function RegistrationForm({ initialLote = "", initialPresskit = "", initi
     setSending(true);
     try {
       const comprovanteBase64 = file instanceof File && file.size ? await fileToBase64(file) : "";
-      const text = (name: string) => String(formData.get(name) ?? "");
       const data = {
         kind: "registration",
         idempotencyKey: idempotencyKey.current ?? (idempotencyKey.current = crypto.randomUUID()),
@@ -123,6 +150,7 @@ export function RegistrationForm({ initialLote = "", initialPresskit = "", initi
         window.location.assign(checkout.checkoutUrl);
         return;
       }
+      setValidationNotice([]);
       setSubmissionConfirmed(true);
       toast.success(`Inscrição confirmada! Protocolo: ${result.protocol}`);
     } catch (error) {
@@ -136,8 +164,13 @@ export function RegistrationForm({ initialLote = "", initialPresskit = "", initi
   return (
     <>
       <Toaster richColors position="top-center" />
+      {validationNotice.length > 0 && <div className="registration-validation-notice" role="alert" aria-live="assertive">
+        <div className="registration-validation-icon"><AlertTriangle size={20} /></div>
+        <div className="registration-validation-copy"><strong>Revise sua inscrição</strong><span>Falta preencher:</span><ul>{validationNotice.map((item) => <li key={`${item.section}-${item.label}`}>{item.label}</li>)}</ul></div>
+        <button type="button" className="registration-validation-close" aria-label="Fechar aviso" onClick={() => setValidationNotice([])}><X size={18} /></button>
+      </div>}
       {submissionConfirmed && <div className="submission-success" role="status"><CheckCircle2 size={24} /><div><strong>Inscrição confirmada</strong><span>Recebemos seus dados. A equipe Rise foi notificada no Telegram.</span>{carnetUrl && <a className="button button-outline-orange" href={carnetUrl}>Acessar meu carnê</a>}</div></div>}
-      <form className="registration-form" onSubmit={handleSubmit}>
+      <form className="registration-form" onSubmit={handleSubmit} noValidate>
         <label className="form-honeypot" aria-hidden="true">Não preencha este campo<Input name="website" tabIndex={-1} autoComplete="off" /></label>
         <aside className="registration-progress" aria-label="Etapas da inscrição">
           <div className="registration-brand">COLETIVO <strong>RISE</strong><small>CAMP 2027</small></div>
@@ -188,7 +221,7 @@ export function RegistrationForm({ initialLote = "", initialPresskit = "", initi
             <label className="field"><span>{presskit === "Sim" ? "Camiseta incluída no presskit" : "Adicionar camiseta? *"}</span>
               <Select value={inscricaoComCamiseta} onValueChange={(value) => { if (presskit === "Sim") return; setInscricaoComCamiseta(value); if (value === "Não") { setCamiseta(""); setCorCamiseta(""); } }} required>
                 <SelectTrigger className="form-select" disabled={presskit === "Sim"}><SelectValue placeholder="Selecionar" /></SelectTrigger>
-                <SelectContent><SelectItem value="Não">Não — inscrição por R$ 400,00 ou R$ 450,00</SelectItem><SelectItem value="Sim">Sim — inscrição com camiseta por R$ 500,00</SelectItem></SelectContent>
+                <SelectContent><SelectItem value="Não">Não — inscrição por R$ 450,00</SelectItem><SelectItem value="Sim">Sim — inscrição com camiseta por R$ 500,00</SelectItem></SelectContent>
               </Select>
               {presskit === "Sim" && <small className="field-help">A camiseta já está incluída no ingresso com presskit de R$ 550,00.</small>}
             </label>

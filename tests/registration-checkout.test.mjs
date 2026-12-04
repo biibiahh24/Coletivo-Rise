@@ -26,6 +26,7 @@ for (const [guarantees, expected] of [[0, 400], [9, 400], [10, 450]]) {
     const route = load('app/api/mercadopago/checkout/route.ts', { '@/lib/registration-price': pricing, '@/lib/supabase/admin': { createSupabaseAdminClient: () => db, isSupabaseAdminConfigured: () => true } }, { MERCADOPAGO_ACCESS_TOKEN: 'test-only' }, async (url, options) => { sent = JSON.parse(options.body); return Response.json({ init_point: 'https://example.test/checkout' }); });
     const response = await route.POST(new Request('https://example.test/api/mercadopago/checkout', { method: 'POST', body: JSON.stringify({ kind: 'registration', protocol: target.protocol, pagamento: 'PIX' }) }));
     assert.equal(response.status, 200);
+    assert.equal(await pricing.getRegistrationPrice(target.protocol), expected);
     assert.equal(sent.items[0].unit_price, expected);
   });
 }

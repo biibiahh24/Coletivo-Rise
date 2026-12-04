@@ -5,7 +5,9 @@ export const dynamic = "force-dynamic";
 
 export async function GET() {
   const siteKey = process.env.TURNSTILE_SITE_KEY ?? "";
-  let promotionalGuarantees = 0;
+  // Em caso de indisponibilidade do contador, não anuncie novamente um lote já encerrado.
+  // Quando o banco estiver disponível, o valor abaixo é substituído pela contagem real.
+  let promotionalGuarantees = PROMOTIONAL_SLOTS;
   if (isSupabaseAdminConfigured()) {
     try {
       promotionalGuarantees = await countPromotionalGuarantees();

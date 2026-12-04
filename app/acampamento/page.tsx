@@ -94,8 +94,7 @@ export default function AcampamentoPage() {
             <p>Ingresso para o acampamento.</p>
             <ProductImageLightbox className="camp-ticket-lightbox" src="/assets/camp-ingresso-rise.png" alt="Ingresso Coletivo Rise Camp 2027" />
             <div className="camp-price-pair">
-              <strong className="camp-price"><small>10 PRIMEIRAS INSCRIÇÕES</small>R$ 400,00</strong>
-              <strong className="camp-price"><small>DEMAIS INSCRIÇÕES</small>R$ 450,00</strong>
+              <strong className="camp-price"><small>INSCRIÇÕES ATUAIS</small>R$ 450,00</strong>
             </div>
             <Link className="camp-experience-button" href="/inscricao?kit=1">Inscreva-se agora</Link>
           </article>
