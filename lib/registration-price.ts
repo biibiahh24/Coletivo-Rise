@@ -3,9 +3,16 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 /** Sinais de R$ 100,00 ou mais garantem uma das vagas promocionais. */
 export const PROMOTIONAL_PAYMENT_MIN_CENTS = 10_000;
 export const PROMOTIONAL_SLOTS = 10;
+/** O lote promocional foi encerrado após a confirmação das 10 vagas com sinal. */
+export const PROMOTIONAL_LOT_CLOSED = true;
 
 function isFixedPriceRegistration(notes: string | null) {
   return Boolean(notes?.includes("Presskit: Sim") || notes?.includes("Presskit: em breve") || notes?.startsWith("Inscrição com camiseta"));
+}
+
+function getStandardRegistrationPrice(guarantees: Set<number>, registrationId: number) {
+  if (guarantees.has(registrationId)) return 400;
+  return !PROMOTIONAL_LOT_CLOSED && guarantees.size < PROMOTIONAL_SLOTS ? 400 : 450;
 }
 
 /** Conta inscrições comuns com pagamento confirmado elegível, sem contar camiseta/presskit. */
@@ -50,10 +57,7 @@ export async function getRegistrationPrice(protocol: string) {
   if (registration.notes?.includes("Presskit: Sim") || registration.notes?.includes("Presskit: em breve")) return 550;
   if (registration.notes?.startsWith("Inscrição com camiseta")) return 500;
   const guarantees = await getPromotionalGuaranteeIds();
-  if (guarantees.has(registration.id)) return 400;
-  // Após as 10 garantias, inscrições sem pagamento elegível (inclusive as antigas)
-  // deixam de herdar o lote promocional e passam ao valor normal.
-  return guarantees.size < PROMOTIONAL_SLOTS ? 400 : 450;
+  return getStandardRegistrationPrice(guarantees, registration.id);
 }
 
 /**
@@ -102,9 +106,7 @@ export async function getRegistrationPrices(protocols: string[]) {
       ? 550
       : item.notes?.startsWith("Inscrição com camiseta")
         ? 500
-        : guaranteed.has(item.id)
-          ? 400
-          : guaranteed.size < PROMOTIONAL_SLOTS ? 400 : 450;
+        : getStandardRegistrationPrice(guaranteed, item.id);
     prices.set(item.protocol, price);
   }
   return prices;

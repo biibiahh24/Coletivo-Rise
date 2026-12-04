@@ -28,7 +28,8 @@ test("checkout de inscrição mantém os quatro preços informados", async () =>
   const inscription = await read("app/inscricao/page.tsx");
   assert.match(checkout, /await getRegistrationPrice\(data\.protocol\)/);
   assert.match(pricing, /PROMOTIONAL_PAYMENT_MIN_CENTS = 10_000/);
-  assert.match(pricing, /guarantees\.size < PROMOTIONAL_SLOTS \? 400 : 450/);
+  assert.match(pricing, /PROMOTIONAL_LOT_CLOSED = true/);
+  assert.match(pricing, /!PROMOTIONAL_LOT_CLOSED && guarantees\.size < PROMOTIONAL_SLOTS \? 400 : 450/);
   assert.match(pricing, /startsWith\("Inscrição com camiseta"\).*return 500/);
   assert.match(pricing, /includes\("Presskit: Sim"\).*return 550/);
   assert.match(formConfig, /let promotionalGuarantees = PROMOTIONAL_SLOTS/);

@@ -11,7 +11,7 @@ function load(file, deps, env = {}, fetcher) {
   return m.exports;
 }
 
-for (const [guarantees, expected] of [[0, 400], [9, 400], [10, 450]]) {
+for (const [guarantees, expected] of [[0, 450], [9, 450], [10, 450]]) {
   test(`lote calculado por pagamentos confirmados: ${guarantees} garantias, R$ ${expected}`, async () => {
     const paid = Array.from({ length: guarantees }, (_, index) => ({ id: index + 1, protocol: `PAID-${index}`, payment_status: 'paid', notes: 'Inscrição sem camiseta. Presskit: Não.' }));
     const target = { id: 999, protocol: 'TEST-123456', payment_status: 'pending', notes: 'Inscrição sem camiseta. Presskit: Não.' };
@@ -30,6 +30,18 @@ for (const [guarantees, expected] of [[0, 400], [9, 400], [10, 450]]) {
     assert.equal(sent.items[0].unit_price, expected);
   });
 }
+
+test('sinal elegível preserva R$ 400 mesmo com o lote encerrado', async () => {
+  const target = { id: 999, protocol: 'GUARANTEED-123', payment_status: 'partial', notes: 'Inscrição sem camiseta. Presskit: Não.' };
+  const db = { from(table) {
+    if (table === 'camp_registrations') return { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: target, error: null }) }), data: [target], error: null }) };
+    if (table === 'carnet_plans') return { select: () => ({ in: async () => ({ data: [], error: null }) }) };
+    if (table === 'admin_audit_logs') { const chain = { eq: () => chain, in: async () => ({ data: [{ entity_id: target.id, details: { amountCents: 10_000 } }], error: null }) }; return { select: () => chain }; }
+    throw new Error(`unexpected table ${table}`);
+  } };
+  const pricing = load('lib/registration-price.ts', { '@/lib/supabase/admin': { createSupabaseAdminClient: () => db } });
+  assert.equal(await pricing.getRegistrationPrice(target.protocol), 400);
+});
 
 test('inscrição com camiseta e presskit mantêm preços fixos', async () => {
   const db = { from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { id: 1, protocol: 'FIXED', notes: 'Inscrição com camiseta — R$ 500,00. Presskit: Sim.' }, error: null }) }) }) }) };

@@ -1,5 +1,5 @@
 import { isSupabaseAdminConfigured } from "@/lib/supabase/admin";
-import { countPromotionalGuarantees, PROMOTIONAL_SLOTS } from "@/lib/registration-price";
+import { countPromotionalGuarantees, PROMOTIONAL_LOT_CLOSED, PROMOTIONAL_SLOTS } from "@/lib/registration-price";
 
 export const dynamic = "force-dynamic";
 
@@ -15,7 +15,7 @@ export async function GET() {
       // Keep the public form available if the optional lot counter is unavailable.
     }
   }
-  const currentLote = promotionalGuarantees < PROMOTIONAL_SLOTS
+  const currentLote = !PROMOTIONAL_LOT_CLOSED && promotionalGuarantees < PROMOTIONAL_SLOTS
     ? "10 primeiras vagas com sinal — R$ 400,00"
     : "Demais inscrições — R$ 450,00";
   return Response.json(
